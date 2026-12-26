@@ -15,7 +15,8 @@
     "SCM Providers",
     "Other"
   ],
-  "icon": "logo.ico",
+  "license": "MIT",
+  "icon": "logo.jpg",
   "main": "./out/extension.js",
   "activationEvents": [
     "onCommand:visualmerge.open",
@@ -53,7 +54,7 @@
     "compile": "tsc -p tsconfig.json",
     "test": "npm run compile && node --test test/core.test.cjs",
     "vscode:prepublish": "npm run compile",
-    "package": "vsce package --target win32-x64 --allow-missing-repository --skip-license"
+    "package": "vsce package --target win32-x64"
   },
   "dependencies": {
     "esbuild": "^0.25.12",
