@@ -1,0 +1,6 @@
+src/**
+test/**
+.visualmerge-test/**
+tsconfig.json
+.gitignore
+*.vsix

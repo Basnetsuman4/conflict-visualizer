@@ -1,0 +1,37 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; color: var(--vscode-foreground); background: var(--vscode-editor-background); font: 13px var(--vscode-font-family); }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-bottom: 1px solid var(--vscode-panel-border); }
+h1, h2, p { margin: 0; }
+h1 { font-size: 17px; }
+h2 { font-size: 14px; }
+main { padding: 10px 12px; }
+.actions { margin-left: auto; }
+button { padding: 5px 9px; border: 1px solid var(--vscode-button-border, transparent); border-radius: 3px; color: var(--vscode-button-foreground); background: var(--vscode-button-background); cursor: pointer; }
+button:hover { background: var(--vscode-button-hoverBackground); }
+#consent { display: grid; gap: 12px; justify-items: start; }
+#panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pane { border: 1px solid var(--vscode-panel-border); border-radius: 5px; min-width: 0; overflow: hidden; }
+.pane[data-side=final] { grid-column: 1 / -1; }
+.pane-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; padding: 6px 9px; }
+.pane-status, .unmapped { color: var(--vscode-descriptionForeground); font-size: 11px; }
+.remaining { font-size: 12px; }
+.unmapped, .pane .error { padding: 4px 9px; }
+.error { color: var(--vscode-errorForeground); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-height: 94px; overflow: auto; }
+.viewport { position: relative; overflow: auto; min-height: 48px; max-height: min(50vh, 640px); background: var(--vscode-sideBar-background); }
+.frame-slot { position: relative; margin: 0 auto; overflow: hidden; }
+.frame-slot.pending { position: absolute; top: 0; left: 0; opacity: 0; pointer-events: none; }
+iframe { position: absolute; top: 0; left: 0; display: block; border: 0; background: white; transform-origin: left top; }
+
+
+.pane[data-side=final] { overflow: visible; }
+.pane[data-side=final] .pane-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--vscode-editor-background);
+}
+.navigation { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.navigation button:disabled { cursor: default; color: var(--vscode-disabledForeground); background: var(--vscode-editor-background); border-color: var(--vscode-panel-border); }
+.position-counter { font-variant-numeric: tabular-nums; white-space: nowrap; }
+

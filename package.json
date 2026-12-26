@@ -1,0 +1,77 @@
+{
+  "name": "visualmerge",
+  "displayName": "VisualMerge",
+  "description": "Preview React Git conflicts visually and compose a merge in the editor.",
+  "version": "0.4.0",
+  "publisher": "visualmerge-local",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onCommand:visualmerge.open",
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "visualmerge.open",
+        "title": "VisualMerge: Open Conflict Preview"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "visualmerge.open",
+          "when": "resourceExtname == .tsx || resourceExtname == .jsx",
+          "group": "navigation@20"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "visualmerge.open",
+          "when": "resourceExtname == .tsx || resourceExtname == .jsx"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p tsconfig.json",
+    "test": "npm run compile && node --test test/core.test.cjs",
+    "vscode:prepublish": "npm run compile",
+    "package": "vsce package --target win32-x64 --allow-missing-repository --skip-license"
+  },
+  "dependencies": {
+    "esbuild": "^0.25.12",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-native-web": "0.22.0",
+    "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "~1.100.0",
+    "@vscode/vsce": "4.1.1",
+    "playwright-core": "^1.66.1"
+  },
+  "overrides": {
+    "glob": "15.0.15",
+    "minimatch": "11.0.27",
+    "css-what": "8.1.0",
+    "css-select": "7.0.0",
+    "domutils": "4.1.2",
+    "htmlparser2": "12.0.0",
+    "parse5": "8.1.1",
+    "parse5-htmlparser2-tree-adapter": "8.0.2",
+    "parse5-parser-stream": "8.1.1"
+  }
+}
