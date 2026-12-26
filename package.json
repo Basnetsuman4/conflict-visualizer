@@ -3,14 +3,19 @@
   "displayName": "VisualMerge",
   "description": "Preview React Git conflicts visually and compose a merge in the editor.",
   "version": "0.4.0",
-  "publisher": "visualmerge-local",
+  "publisher": "SumanBasnet4",
   "engines": {
     "vscode": "^1.100.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Basnetsuman4/conflict-visualizer.git"
   },
   "categories": [
     "SCM Providers",
     "Other"
   ],
+  "icon": "logo.ico",
   "main": "./out/extension.js",
   "activationEvents": [
     "onCommand:visualmerge.open",
@@ -60,7 +65,7 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/vscode": "~1.100.0",
-    "@vscode/vsce": "4.1.1",
+    "@vscode/vsce": "^4.1.1",
     "playwright-core": "^1.66.1"
   },
   "overrides": {
