@@ -2,7 +2,7 @@
   "name": "visualmerge",
   "displayName": "VisualMerge",
   "description": "Preview React Git conflicts visually and compose a merge in the editor.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "SumanBasnet4",
   "engines": {
     "vscode": "^1.100.0"
@@ -16,7 +16,7 @@
     "Other"
   ],
   "license": "MIT",
-  "icon": "logo.jpg",
+  "icon": "logo.png",
   "main": "./out/extension.js",
   "activationEvents": [
     "onCommand:visualmerge.open",
