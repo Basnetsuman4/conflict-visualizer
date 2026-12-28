@@ -55,3 +55,16 @@ export async function versions(root: string, stages: Partial<Record<Stage, strin
   return { base, current, incoming };
 }
 
+export async function headSource(root: string, name: string): Promise<string | null> {
+  let head: string;
+  try {
+    head = (await git(root, 'rev-parse', '--verify', '--quiet', 'HEAD')).trim();
+  } catch (error) {
+    if ((error as { code?: number }).code === 1) return null;
+    throw error;
+  }
+  const tree = await git(root, 'ls-tree', '-z', '--full-tree', head, '--', name);
+  const record = tree.split('\0').find(line => line.slice(line.indexOf('\t') + 1) === name);
+  const blob = record && /^\d+ blob ([a-f0-9]+)\t/.exec(record)?.[1];
+  return blob ? git(root, 'cat-file', 'blob', blob) : null;
+}

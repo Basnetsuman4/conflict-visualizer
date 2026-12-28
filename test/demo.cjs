@@ -33,12 +33,13 @@ async function main() {
   const profile = path.join(local, 'profile');
   const temp = path.join(local, 'temp');
   const driver = path.join(local, 'driver');
-  const extensions = path.join(here, '.visualmerge-test', 'overlay-' + name + '-package', 'extensions');
-  const installed = path.join(extensions, 'visualmerge-local.visualmerge-0.4.0');
-  assert.equal(require(path.join(installed, 'package.json')).version, '0.4.0');
+  const extensions = path.join(here, '.visualmerge-test', 'compare-' + name + '-package', 'extensions');
+  const installed = path.join(extensions, 'sumanbasnet4.visualmerge-0.5.0');
+  assert.equal(require(path.join(installed, 'package.json')).version, '0.5.0');
   for (const folder of [control, path.join(profile, 'User'), temp, driver]) fs.mkdirSync(folder, { recursive: true });
   makeRevisionFixture(fixture);
   makeFollowFixtures(fixture);
+  fs.writeFileSync(path.join(fixture, 'New.tsx'), 'export default () => <p>New untracked file</p>;');
   makeLongFixture(fixture);
   fs.writeFileSync(path.join(control, 'stages.json'), JSON.stringify({
     'Dashboard.tsx': versions, 'LongPage.tsx': longVersions, ...Object.fromEntries(
@@ -81,7 +82,7 @@ async function main() {
   fs.closeSync(log);
   if (!test) child.unref();
   fs.writeFileSync(path.join(control, 'pid'), String(child.pid));
-  console.log(name + ': opened isolated VisualMerge 0.4.0 editor, PID ' + child.pid);
+  console.log(name + ': opened isolated VisualMerge 0.5.0 editor, PID ' + child.pid);
   const checkHost = () => {
     const error = path.join(control, 'host-error');
     if (fs.existsSync(error)) throw new Error(fs.readFileSync(error, 'utf8'));
@@ -290,6 +291,26 @@ async function main() {
     console.log(name + ': long-page Previous and Next kept labels anchored and aligned the source editor.');
 
     if (test) {
+      await task('compare-clean');
+      const beforeView = visibleFrame('Previous (HEAD)').locator('body');
+      const currentView = visibleFrame('Current (Working File)').locator('body');
+      await text(beforeView, 'Committed heading');
+      await text(currentView, 'Unsaved new heading');
+      assert.equal(await view.locator('[data-side=final]').isHidden(), true);
+      await task('compare-break');
+      await text(view.locator('[data-side=incoming] .pane-status'), 'Showing the last working preview');
+      await text(currentView, 'Unsaved new heading');
+      await task('compare-recover');
+      await text(currentView, 'Second unsaved heading');
+      await view.getByRole('button', { name: 'Open Code Diff' }).click();
+      await task('verify-code-diff');
+      await task('compare-new');
+      await text(currentView, 'New untracked file');
+      await text(view.locator('[data-side=current] .pane-status'), 'No committed version');
+      assert.equal(await view.locator('#diff').isHidden(), true);
+      await switchFile('dashboard', 'Dashboard.tsx', 'New requests');
+      await overlays([2, 3, 4]);
+      console.log(name + ': HEAD and unsaved render, live edits, code diff, missing HEAD, and conflict mode passed.');
       await task('clean');
       await text(view.locator('#status'), 'no Git conflict');
       assert.equal(await view.locator('iframe').count(), 0);
@@ -364,10 +385,3 @@ main().catch(error => {
   console.error(error);
   process.exit(1);
 });
-
-
-
-
-
-
-

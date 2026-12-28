@@ -5,12 +5,12 @@ import * as vscode from 'vscode';
 import { bundle } from './bundle';
 import { configuration, PreviewConfig } from './config';
 import { ConflictNumbers } from './conflict-numbers';
-import { conflicts, git, gitName, markerWidth, repository, versions } from './git';
+import { conflicts, git, gitName, headSource, markerWidth, repository, versions } from './git';
 import { highlightConflicts } from './highlight';
 import { accept, Choice, Chunk, finalSource, parseMerge } from './merge';
 import { mergeProps, sampleProps } from './sample';
 
-type Target = { root: string; name: string; uri: vscode.Uri };
+type Target = { root: string; name: string; uri: vscode.Uri; compare?: boolean };
 type Side = 'current' | 'incoming' | 'final';
 type Screen = { props: Record<string, unknown>; config: PreviewConfig };
 type Stages = Awaited<ReturnType<typeof versions>>;
@@ -65,7 +65,7 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   const follow = async (editor: vscode.TextEditor | undefined) => {
-    if (!editor || dismissed || !vscode.workspace.isTrusted || panel?.matches(editor.document)) return;
+    if (!editor || editor.document.uri.scheme === 'visualmerge-head' || dismissed || !vscode.workspace.isTrusted || panel?.matches(editor.document)) return;
     const ticket = ++request;
     const { document } = editor;
     const eligible = document.uri.scheme === 'file' && supported(document.uri.fsPath);
@@ -121,6 +121,33 @@ export function activate(context: vscode.ExtensionContext): void {
       panel?.reveal();
     } catch (error) { showError(error); }
   }));
+  context.subscriptions.push(vscode.commands.registerCommand('visualmerge.compare', async (uri?: vscode.Uri) => {
+    try {
+      if (!vscode.workspace.isTrusted) return;
+      const file = uri ?? vscode.window.activeTextEditor?.document.uri;
+      if (!file || file.scheme !== 'file' || !supported(file.fsPath)) {
+        void vscode.window.showInformationMessage('Open a local .tsx or .jsx file to compare its rendered changes.');
+        return;
+      }
+      const ticket = ++request;
+      const root = await repository(path.dirname(file.fsPath)).catch(() => undefined);
+      if (!root) {
+        void vscode.window.showInformationMessage('VisualMerge compares files in a local Git repository.');
+        return;
+      }
+      const name = gitName(root, file.fsPath);
+      const compare = !(await conflicts(root)).has(name);
+      const document = await vscode.workspace.openTextDocument(file);
+      if (ticket !== request) return;
+      if (vscode.window.activeTextEditor?.document !== document) {
+        await vscode.window.showTextDocument(document, vscode.ViewColumn.One);
+      }
+      request++;
+      dismissed = false;
+      select({ root, name, uri: file, compare }, document);
+      panel?.reveal();
+    } catch (error) { showError(error); }
+  }));
   void follow(vscode.window.activeTextEditor);
 }
 
@@ -139,6 +166,8 @@ class Preview {
   private width = 7;
   private screen?: Screen;
   private stages?: Stages;
+  private baseline: string | null = null;
+  private readonly diffSources = new Map<string, string>();
   private generation = 0;
   private revision = 0;
   private enabled = false;
@@ -153,6 +182,9 @@ class Preview {
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       { enableScripts: true, localResourceRoots: [media], retainContextWhenHidden: true });
     this.panel.webview.html = this.html(media);
+    this.disposables.push(vscode.workspace.registerTextDocumentContentProvider('visualmerge-head', {
+      provideTextDocumentContent: uri => this.diffSources.get(uri.toString()) ?? ''
+    }));
     this.disposables.push(this.panel.onDidDispose(() => {
       this.closed = true;
       this.endSelection();
@@ -190,12 +222,13 @@ class Preview {
   }
 
   select(target: Target, document: vscode.TextDocument | undefined): void {
-    if (target.uri.toString() === this.target?.uri.toString() && document === this.document) return;
+    if (target.uri.toString() === this.target?.uri.toString() && target.compare === this.target?.compare && document === this.document) return;
     this.endSelection();
     this.target = target;
     this.document = document;
     this.screen = undefined;
     this.stages = undefined;
+    this.baseline = null;
     this.width = 7;
     this.panel.title = 'VisualMerge · ' + path.basename(target.name);
     this.selectionStatus = target.name;
@@ -211,6 +244,7 @@ class Preview {
     this.document = undefined;
     this.screen = undefined;
     this.stages = undefined;
+    this.baseline = null;
     this.panel.title = 'VisualMerge';
     this.selectionStatus = text;
     this.postSelection();
@@ -218,7 +252,7 @@ class Preview {
   }
 
   codeLenses(document: vscode.TextDocument): vscode.CodeLens[] {
-    if (document !== this.document) return [];
+    if (document !== this.document || this.target?.compare) return [];
     if (this.width === 7 && vscode.extensions.getExtension('vscode.merge-conflict')
         && vscode.workspace.getConfiguration('merge-conflict', document.uri).get('codeLens.enabled', true)) return [];
     const merge = parseMerge(document.getText(), this.width);
@@ -278,7 +312,7 @@ class Preview {
   }
 
   private postSelection(): void {
-    this.post({ type: 'selection', text: this.selectionStatus, selected: Boolean(this.target), enabled: this.enabled });
+    this.post({ type: 'selection', text: this.selectionStatus, selected: Boolean(this.target), enabled: this.enabled, compare: Boolean(this.target?.compare) });
   }
 
   private receive(input: { type?: string; direction?: number }): void {
@@ -292,6 +326,9 @@ class Preview {
       void this.refresh();
     }
     if (input?.type === 'refresh' && this.enabled) void this.refresh();
+    if (input?.type === 'diff') {
+      void this.openDiff().catch(error => this.post({ type: 'status', error: message(error) }));
+    }
     if (input?.type === 'navigate' && (input.direction === 1 || input.direction === -1)) {
       void this.navigate(input.direction).catch(error => this.post({ type: 'status', error: message(error) }));
     }
@@ -306,6 +343,14 @@ class Preview {
     try {
       const entries = (await conflicts(root)).get(name);
       if (!valid()) return;
+      if (target.compare) {
+        if (entries) {
+          this.select({ ...target, compare: false }, this.document);
+        } else {
+          await this.refreshComparison(target, generation);
+        }
+        return;
+      }
       if (!entries) {
         this.post({ type: 'status', text: name + ' · Git conflict resolved' });
         this.updateFinal();
@@ -386,9 +431,47 @@ class Preview {
     editor.revealRange(line.range, vscode.TextEditorRevealType.InCenter);
   }
 
+  private async refreshComparison(target: Target, generation: number): Promise<void> {
+    const [baseline, config] = await Promise.all([
+      headSource(target.root, target.name), configuration(target.root, target.name)
+    ]);
+    if (this.closed || generation !== this.generation || !this.document) return;
+    this.baseline = baseline;
+    let props: Screen['props'] = {};
+    for (const source of new Set([baseline, this.document.getText()])) {
+      if (source === null) continue;
+      try {
+        props = mergeProps(props, sampleProps(target.uri.fsPath, source, config.export));
+      } catch {
+        // Explicit props remain available when inference fails.
+      }
+    }
+    this.screen = { config, props: mergeProps(props, config.props ?? {}) };
+    this.post({ type: 'status', text: target.name });
+    this.post({ type: 'baseline', available: baseline !== null });
+    void this.render('current', baseline, generation, 0);
+    this.updateFinal();
+  }
+
+  private async openDiff(): Promise<void> {
+    if (!this.target?.compare || !this.document || this.baseline === null) return;
+    const uri = this.document.uri.with({ scheme: 'visualmerge-head', query: randomBytes(10).toString('hex') });
+    this.diffSources.set(uri.toString(), this.baseline);
+    if (this.diffSources.size > 16) {
+      const first = this.diffSources.keys().next().value;
+      if (first !== undefined) this.diffSources.delete(first);
+    }
+    await vscode.commands.executeCommand('vscode.diff', uri, this.document.uri,
+      path.basename(this.target.name) + ' · HEAD ↔ Working File', { viewColumn: vscode.ViewColumn.One });
+  }
+
   private updateFinal(): void {
     if (!this.enabled || !this.screen || !this.target) return;
     const working = this.document?.getText() ?? this.stages?.current ?? this.stages?.incoming ?? '';
+    if (this.target.compare) {
+      void this.render('incoming', working, this.generation, ++this.revision);
+      return;
+    }
     const merge = parseMerge(working, this.width);
     const revision = ++this.revision;
     if (merge.malformed) {
@@ -417,7 +500,7 @@ class Preview {
     const file = this.target?.uri.fsPath;
     if (!screen || !file) return;
     this.post({ type: 'building', side });
-    const valid = () => !this.closed && generation === this.generation && (side !== 'final' || revision === this.revision);
+    const valid = () => !this.closed && generation === this.generation && (!revision || revision === this.revision);
     if (source === null) {
       this.post({ type: 'result', side, missing: true });
       return;
@@ -444,7 +527,7 @@ class Preview {
       '<meta name="viewport" content="width=device-width, initial-scale=1">',
       '<link rel="stylesheet" href="' + css + '"><title>VisualMerge</title></head>',
       '<body><header><h1>VisualMerge</h1><p id="status" role="status"></p>',
-      '<div class="actions"><button id="refresh" hidden>Refresh preview</button></div></header>',
+      '<div class="actions"><button id="diff" hidden>Open Code Diff</button><button id="refresh" hidden>Refresh preview</button></div></header>',
       '<main><section id="consent" hidden><p>Render workspace React code in isolated previews using shared sample data and fetch mocks.</p>',
       '<button id="enable">Enable previews for this panel</button></section>',
       '<section id="workspace" hidden><div id="panes" aria-label="React previews"></div></section></main>',
@@ -453,10 +536,3 @@ class Preview {
     ].join('\n');
   }
 }
-
-
-
-
-
-
-

@@ -44,6 +44,7 @@ function installSimulation() {
       if (name === 'QueuePage.tsx') await pause(420);
       return stages[name];
     },
+    headSource: async (_root, name) => name === 'Clean.tsx' ? 'export default () => <p>Committed heading</p>;' : null,
     markerWidth: async () => 7
   };
 
@@ -72,8 +73,8 @@ exports.run = async function run() {
     return vscode.window.showTextDocument(document, vscode.ViewColumn.One);
   };
   try {
-    const extension = vscode.extensions.getExtension('visualmerge-local.visualmerge');
-    assert.equal(extension?.packageJSON.version, '0.4.0');
+    const extension = vscode.extensions.getExtension('sumanbasnet4.visualmerge');
+    assert.equal(extension?.packageJSON.version, '0.5.0');
     assert.equal(path.resolve(extension.extensionPath).toLowerCase(), path.resolve(installed).toLowerCase());
     await extension.activate();
     assert.equal(state.connected, true, 'The simulated Git backend must be in place before VisualMerge activates.');
@@ -117,6 +118,26 @@ exports.run = async function run() {
             await pause(100);
           }
           assert.ok(current.visibleRanges.some(range => range.contains(position)), 'Source conflict line was not visible');
+        } else if (task === 'compare-clean' || task === 'compare-new') {
+          const file = task === 'compare-clean' ? 'Clean.tsx' : 'New.tsx';
+          const clean = await show(file);
+          if (task === 'compare-clean') {
+            const doc = clean.document;
+            await clean.edit(edit => edit.replace(new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length)),
+              'export default () => <p>Unsaved new heading</p>;'));
+          }
+          await vscode.commands.executeCommand('visualmerge.compare', clean.document.uri);
+        } else if (task === 'compare-break' || task === 'compare-recover') {
+          const clean = await show('Clean.tsx');
+          const doc = clean.document;
+          const update = task === 'compare-break' ? 'export default () => <' : 'export default () => <p>Second unsaved heading</p>;';
+          await clean.edit(edit => edit.replace(new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length)), update));
+        } else if (task === 'verify-code-diff') {
+          const diff = vscode.window.tabGroups.all.flatMap(group => group.tabs).map(tab => tab.input)
+            .find(input => input instanceof vscode.TabInputTextDiff && input.original.scheme === 'visualmerge-head');
+          assert.ok(diff);
+          assert.match((await vscode.workspace.openTextDocument(diff.original)).getText(), /Committed heading/);
+          assert.match((await vscode.workspace.openTextDocument(diff.modified)).getText(), /Second unsaved heading/);
         } else if (task === 'rapid') {
           await show('QueuePage.tsx');
           await pause(65);
@@ -157,8 +178,3 @@ exports.run = async function run() {
     throw error;
   }
 };
-
-
-
-
-

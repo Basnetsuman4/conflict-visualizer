@@ -61,7 +61,7 @@ for (const [side, label] of Object.entries(labels)) {
   if (navigation) pane.append(navigation.jumpNotice);
   pane.append(unmapped, error, view);
   byId('panes').append(pane);
-  const state = { label, status, view, error, remaining, unmapped, navigation };
+  const state = { label, heading, pane, status, view, error, remaining, unmapped, navigation };
   panes[side] = state;
   new ResizeObserver(() => fit(state)).observe(view);
 }
@@ -231,7 +231,15 @@ function updateNavigation({ count, index, id }) {
   else if (panes.final.anchor !== undefined) panes.final.anchor = id;
 }
 
-function updateSelection({ text, selected, enabled }) {
+let comparing = false;
+byId('diff').onclick = () => post('diff');
+
+function updateSelection({ text, selected, enabled, compare }) {
+  comparing = compare;
+  panes.current.heading.textContent = panes.current.label = compare ? 'Previous (HEAD)' : 'Current';
+  panes.incoming.heading.textContent = panes.incoming.label = compare ? 'Current (Working File)' : 'Incoming';
+  panes.final.pane.hidden = compare;
+  byId('diff').hidden = true;
   for (const pane of Object.values(panes)) clearPane(pane);
   updateNavigation({ count: 0 });
   const status = byId('status');
@@ -306,6 +314,7 @@ window.addEventListener('message', event => {
     byId('status').textContent = data.error ?? data.text;
     byId('status').classList.toggle('error', Boolean(data.error));
   }
+  if (data.type === 'baseline') byId('diff').hidden = !comparing || !data.available;
   if (data.type === 'remaining') updateRemaining(data);
   if (data.type === 'navigation') updateNavigation(data);
   if (data.type === 'jump') {
@@ -322,7 +331,7 @@ window.addEventListener('message', event => {
   if (data.type === 'result') {
     if (data.missing) {
       clearPane(pane);
-      pane.status.textContent = 'This Git stage has no file.';
+      pane.status.textContent = comparing ? 'No committed version of this file in HEAD.' : 'This Git stage has no file.';
     } else if (data.error) {
       showError(pane, data.error);
     } else if (data.output) {
@@ -332,6 +341,3 @@ window.addEventListener('message', event => {
 });
 
 post('ready');
-
-
-

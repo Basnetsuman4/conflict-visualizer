@@ -7,7 +7,7 @@ VisualMerge renders unresolved Git conflicts in React, React Native, and Next.js
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D4?style=flat-square)
 ![VS Code Engine](https://img.shields.io/badge/VS%20Code-%5E1.100.0-007ACC?style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square)
-![Version](https://img.shields.io/badge/version-0.4.0-2EA043?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.5.0-2EA043?style=flat-square)
 
 ---
 
@@ -28,7 +28,7 @@ VisualMerge renders unresolved Git conflicts in React, React Native, and Next.js
 
 ### From a VSIX Package
 
-1. Download or build `visualmerge-0.4.0-win32-x64.vsix`.
+1. Download or build `visualmerge-0.5.0-win32-x64.vsix`.
 2. Open **VS Code** or **Antigravity IDE**.
 3. Run **Extensions: Install from VSIX…** from the Command Palette and select the `.vsix` file.
 
@@ -39,7 +39,7 @@ git clone https://github.com/Basnetsuman4/conflict-visualizer.git
 cd conflict-visualizer
 npm install
 npm run compile
-npm run package -- --out visualmerge-0.4.0-win32-x64.vsix
+npm run package -- --out visualmerge-0.5.0-win32-x64.vsix
 ```
 
 > **Requirements:** Windows x64, Node.js, Git, and VS Code `^1.100.0` (or Antigravity IDE).
@@ -158,7 +158,7 @@ conflict-visualizer/
 | `npm run compile` | Compile TypeScript sources (`src/`) to `out/`. |
 | `npm test` | Compile and run fixture-based tests (`test/core.test.cjs`) covering index parsing, partial merge resolution, JSX mapping, prop sampling, and isolated bundling. |
 | `node test/editor-driver.cjs "<editor executable>" <short-name>` | Run the rendered fixture in an isolated VS Code / Antigravity profile with Git operations stubbed. |
-| `npm run package -- --out visualmerge-0.4.0-win32-x64.vsix` | Package the local Windows x64 VSIX extension. |
+| `npm run package -- --out visualmerge-0.5.0-win32-x64.vsix` | Package the local Windows x64 VSIX extension. |
 
 ---
 
@@ -167,3 +167,9 @@ conflict-visualizer/
 1. Fork the repository and create a feature branch.
 2. Run `npm test` to verify all core checks pass.
 3. Open a pull request with a clear summary of your changes.
+
+## Compare ordinary edits
+
+Open a local .tsx or .jsx file and run **VisualMerge: Compare Working File with HEAD** from the Command Palette or the editor tab context menu. **Previous (HEAD)** shows the last committed file. **Current (Working File)** includes staged, unstaged, and unsaved changes. Choose **Open Code Diff** to see the editable source comparison beside the rendered previews. A new file gets a current preview and a no-baseline message.
+
+Both previews load imports from the working tree. If the file has an unresolved Git conflict, the command opens the conflict preview.

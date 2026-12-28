@@ -2,7 +2,7 @@
   "name": "visualmerge",
   "displayName": "VisualMerge",
   "description": "Preview React Git conflicts visually and compose a merge in the editor.",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "publisher": "SumanBasnet4",
   "engines": {
     "vscode": "^1.100.0"
@@ -20,7 +20,8 @@
   "main": "./out/extension.js",
   "activationEvents": [
     "onCommand:visualmerge.open",
-    "onStartupFinished"
+    "onStartupFinished",
+    "onCommand:visualmerge.compare"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -32,6 +33,10 @@
       {
         "command": "visualmerge.open",
         "title": "VisualMerge: Open Conflict Preview"
+      },
+      {
+        "command": "visualmerge.compare",
+        "title": "VisualMerge: Compare Working File with HEAD"
       }
     ],
     "menus": {
@@ -45,6 +50,10 @@
       "editor/title/context": [
         {
           "command": "visualmerge.open",
+          "when": "resourceExtname == .tsx || resourceExtname == .jsx"
+        },
+        {
+          "command": "visualmerge.compare",
           "when": "resourceExtname == .tsx || resourceExtname == .jsx"
         }
       ]
