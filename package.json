@@ -2,7 +2,7 @@
   "name": "visualmerge",
   "displayName": "VisualMerge",
   "description": "Preview React Git conflicts visually and compose a merge in the editor.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "publisher": "SumanBasnet4",
   "engines": {
     "vscode": "^1.100.0"
@@ -55,6 +55,12 @@
         {
           "command": "visualmerge.compare",
           "when": "resourceExtname == .tsx || resourceExtname == .jsx"
+        }
+      ],
+      "scm/resourceState/context": [
+        {
+          "command": "visualmerge.compare",
+          "when": "scmProvider == git"
         }
       ]
     }

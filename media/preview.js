@@ -127,7 +127,7 @@ function bootstrap(payload, mountOverlay) {
     return new Response(body, { status, headers: { 'Content-Type': 'application/json' } });
   };
 
-  if (payload.native) {
+  if (payload.native || payload.expoFonts) {
     const styleNonce = document.currentScript.nonce;
     const createElement = document.createElement.bind(document);
     document.createElement = function (tag, ...options) {

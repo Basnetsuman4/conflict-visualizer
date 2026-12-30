@@ -44,6 +44,27 @@ async function targets(uri?: vscode.Uri): Promise<Target[]> {
   ))).flat();
 }
 
+function workingUri(uri: vscode.Uri | undefined): vscode.Uri | undefined {
+  if (uri?.scheme === 'file') return uri;
+  if (uri?.scheme !== 'git') return;
+  try {
+    const query = JSON.parse(uri.query);
+    if (typeof query?.path === 'string' && path.isAbsolute(query.path)) return vscode.Uri.file(query.path);
+  } catch {
+    // A malformed Git URI does not identify a working file.
+  }
+}
+
+function comparisonFile(input?: vscode.Uri | { resourceUri: vscode.Uri }): vscode.Uri | undefined {
+  const requested = input && 'resourceUri' in input ? input.resourceUri : input;
+  const tab = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+  if (tab instanceof vscode.TabInputTextDiff &&
+      (!requested || [tab.original, tab.modified].some(uri => uri.toString() === requested.toString()))) {
+    return workingUri(tab.modified);
+  }
+  return workingUri(requested ?? vscode.window.activeTextEditor?.document.uri);
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   let panel: Preview | undefined;
   let dismissed = false;
@@ -65,7 +86,7 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   const follow = async (editor: vscode.TextEditor | undefined) => {
-    if (!editor || editor.document.uri.scheme === 'visualmerge-head' || dismissed || !vscode.workspace.isTrusted || panel?.matches(editor.document)) return;
+    if (!editor || editor.document.uri.scheme === 'visualmerge-head' || dismissed || !vscode.workspace.isTrusted || panel?.matches(editor.document) || panel?.matchesComparisonUri(workingUri(editor.document.uri))) return;
     const ticket = ++request;
     const { document } = editor;
     const eligible = document.uri.scheme === 'file' && supported(document.uri.fsPath);
@@ -121,10 +142,10 @@ export function activate(context: vscode.ExtensionContext): void {
       panel?.reveal();
     } catch (error) { showError(error); }
   }));
-  context.subscriptions.push(vscode.commands.registerCommand('visualmerge.compare', async (uri?: vscode.Uri) => {
+  context.subscriptions.push(vscode.commands.registerCommand('visualmerge.compare', async (input?: vscode.Uri | { resourceUri: vscode.Uri }) => {
     try {
       if (!vscode.workspace.isTrusted) return;
-      const file = uri ?? vscode.window.activeTextEditor?.document.uri;
+      const file = comparisonFile(input);
       if (!file || file.scheme !== 'file' || !supported(file.fsPath)) {
         void vscode.window.showInformationMessage('Open a local .tsx or .jsx file to compare its rendered changes.');
         return;
@@ -137,9 +158,13 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       const name = gitName(root, file.fsPath);
       const compare = !(await conflicts(root)).has(name);
-      const document = await vscode.workspace.openTextDocument(file);
+      const document = await Promise.resolve(vscode.workspace.openTextDocument(file)).catch(() => undefined);
+      if (!document) {
+        void vscode.window.showInformationMessage('VisualMerge could not open the working file. It may have been deleted.');
+        return;
+      }
       if (ticket !== request) return;
-      if (vscode.window.activeTextEditor?.document !== document) {
+      if (vscode.window.activeTextEditor?.document !== document && comparisonFile()?.toString() !== file.toString()) {
         await vscode.window.showTextDocument(document, vscode.ViewColumn.One);
       }
       request++;
@@ -209,6 +234,9 @@ class Preview {
   }
 
   matches(document: vscode.TextDocument): boolean { return this.document === document; }
+  matchesComparisonUri(uri?: vscode.Uri): boolean {
+    return Boolean(uri && this.target?.compare && this.target.uri.toString() === uri.toString());
+  }
   reveal(): void { this.panel.reveal(undefined, true); }
   dispose(): void { this.panel.dispose(); }
 

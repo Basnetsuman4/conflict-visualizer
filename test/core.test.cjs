@@ -134,3 +134,15 @@ test('preserves conflict numbers across earlier resolutions, identical blocks, e
   assert.deepEqual(masks.assign(parseMerge(original).chunks), [1, 2, 3]);
 });
 
+
+test('bundles Expo-style JavaScript JSX and scopes the browser font adapter', async () => {
+  const { expoFixture, expoPage } = require('./expo-fixture.cjs');
+  expoFixture(root);
+  const file = path.join(root, 'ExpoPreview.tsx');
+  const output = await bundle(file, expoPage('Expo heading'), {});
+  assert.equal(output.expoFonts, true);
+  assert.match(output.js, /Expo icon/);
+  await assert.rejects(bundle(file,
+    'import { AsyncLocalStorage } from "node:async_hooks"; export default () => <p>{typeof AsyncLocalStorage}</p>;', {}),
+  /Could not resolve "node:async_hooks"/);
+});

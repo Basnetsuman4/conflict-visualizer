@@ -4,6 +4,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
+const { expoFixture } = require('./expo-fixture.cjs');
 const { makeRevisionFixture, versions } = require('./revision-fixture.cjs');
 const { followFixtures, makeFollowFixtures } = require('./follow-fixtures.cjs');
 const { longVersions, makeLongFixture } = require('./long-fixture.cjs');
@@ -34,11 +35,12 @@ async function main() {
   const temp = path.join(local, 'temp');
   const driver = path.join(local, 'driver');
   const extensions = path.join(here, '.visualmerge-test', 'compare-' + name + '-package', 'extensions');
-  const installed = path.join(extensions, 'sumanbasnet4.visualmerge-0.5.0');
-  assert.equal(require(path.join(installed, 'package.json')).version, '0.5.0');
+  const installed = path.join(extensions, 'sumanbasnet4.visualmerge-0.5.1');
+  assert.equal(require(path.join(installed, 'package.json')).version, '0.5.1');
   for (const folder of [control, path.join(profile, 'User'), temp, driver]) fs.mkdirSync(folder, { recursive: true });
   makeRevisionFixture(fixture);
   makeFollowFixtures(fixture);
+  expoFixture(fixture);
   fs.writeFileSync(path.join(fixture, 'New.tsx'), 'export default () => <p>New untracked file</p>;');
   makeLongFixture(fixture);
   fs.writeFileSync(path.join(control, 'stages.json'), JSON.stringify({
@@ -82,7 +84,7 @@ async function main() {
   fs.closeSync(log);
   if (!test) child.unref();
   fs.writeFileSync(path.join(control, 'pid'), String(child.pid));
-  console.log(name + ': opened isolated VisualMerge 0.5.0 editor, PID ' + child.pid);
+  console.log(name + ': opened isolated VisualMerge 0.5.1 editor, PID ' + child.pid);
   const checkHost = () => {
     const error = path.join(control, 'host-error');
     if (fs.existsSync(error)) throw new Error(fs.readFileSync(error, 'utf8'));
@@ -296,10 +298,14 @@ async function main() {
       const currentView = visibleFrame('Current (Working File)').locator('body');
       await text(beforeView, 'Committed heading');
       await text(currentView, 'Unsaved new heading');
+      await text(beforeView, 'Expo icon');
+      await text(currentView, 'Expo icon');
       assert.equal(await view.locator('[data-side=final]').isHidden(), true);
       await task('compare-break');
       await text(view.locator('[data-side=incoming] .pane-status'), 'Showing the last working preview');
       await text(currentView, 'Unsaved new heading');
+      await text(beforeView, 'Expo icon');
+      await text(currentView, 'Expo icon');
       await task('compare-recover');
       await text(currentView, 'Second unsaved heading');
       await view.getByRole('button', { name: 'Open Code Diff' }).click();

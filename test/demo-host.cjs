@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const Module = require('node:module');
 const path = require('node:path');
 const vscode = require('vscode');
+const { expoPage } = require('./expo-fixture.cjs');
 const { working } = require('./revision-fixture.cjs');
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -44,7 +45,7 @@ function installSimulation() {
       if (name === 'QueuePage.tsx') await pause(420);
       return stages[name];
     },
-    headSource: async (_root, name) => name === 'Clean.tsx' ? 'export default () => <p>Committed heading</p>;' : null,
+    headSource: async (_root, name) => name === 'Clean.tsx' ? expoPage('Committed heading') : null,
     markerWidth: async () => 7
   };
 
@@ -74,7 +75,7 @@ exports.run = async function run() {
   };
   try {
     const extension = vscode.extensions.getExtension('sumanbasnet4.visualmerge');
-    assert.equal(extension?.packageJSON.version, '0.5.0');
+    assert.equal(extension?.packageJSON.version, '0.5.1');
     assert.equal(path.resolve(extension.extensionPath).toLowerCase(), path.resolve(installed).toLowerCase());
     await extension.activate();
     assert.equal(state.connected, true, 'The simulated Git backend must be in place before VisualMerge activates.');
@@ -118,15 +119,32 @@ exports.run = async function run() {
             await pause(100);
           }
           assert.ok(current.visibleRanges.some(range => range.contains(position)), 'Source conflict line was not visible');
-        } else if (task === 'compare-clean' || task === 'compare-new') {
-          const file = task === 'compare-clean' ? 'Clean.tsx' : 'New.tsx';
-          const clean = await show(file);
-          if (task === 'compare-clean') {
-            const doc = clean.document;
-            await clean.edit(edit => edit.replace(new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length)),
-              'export default () => <p>Unsaved new heading</p>;'));
+        } else if (task === 'compare-clean') {
+          const clean = await show('Clean.tsx');
+          const doc = clean.document;
+          await clean.edit(edit => edit.replace(new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length)),
+            expoPage('Unsaved new heading')));
+          const gitSide = ref => doc.uri.with({
+            scheme: 'git', path: doc.uri.path + '.git', query: JSON.stringify({ path: doc.uri.fsPath, ref })
+          });
+          let fixtureProvider;
+          try {
+            fixtureProvider = vscode.workspace.registerTextDocumentContentProvider('git', {
+              provideTextDocumentContent: () => expoPage('Staged snapshot')
+            });
+          } catch (error) {
+            if (!String(error).includes("scheme 'git' already registered")) throw error;
           }
-          await vscode.commands.executeCommand('visualmerge.compare', clean.document.uri);
+          if (fixtureProvider) {
+            await vscode.commands.executeCommand('vscode.diff', gitSide('HEAD'), gitSide(''), 'Staged comparison fixture',
+              { viewColumn: vscode.ViewColumn.One });
+            await vscode.commands.executeCommand('visualmerge.compare');
+          } else {
+            await vscode.commands.executeCommand('visualmerge.compare', gitSide(''));
+          }
+        } else if (task === 'compare-new') {
+          const clean = await show('New.tsx');
+          await vscode.commands.executeCommand('visualmerge.compare', { resourceUri: clean.document.uri });
         } else if (task === 'compare-break' || task === 'compare-recover') {
           const clean = await show('Clean.tsx');
           const doc = clean.document;

@@ -2,7 +2,7 @@ import path from 'node:path';
 import { build, Plugin } from 'esbuild';
 import { PreviewConfig } from './config';
 
-export type Bundle = { js: string; css: string; native: boolean };
+export type Bundle = { js: string; css: string; native: boolean; expoFonts: boolean };
 
 const nextImports: Record<string, string> = {
   'next/link': 'export { Link as default }',
@@ -30,11 +30,27 @@ export async function bundle(file: string, source: string, config: PreviewConfig
   const folder = path.dirname(file);
   const runtime = projectRuntime(folder);
   let native = false;
+  let expoFonts = false;
   const canonical = (name: string) => process.platform === 'win32'
     ? path.normalize(name).toLowerCase() : path.normalize(name);
   const preview: Plugin = {
     name: 'visualmerge-source',
     setup(builder) {
+      builder.onResolve({ filter: /^\.\/serverContext(?:\.web)?(?:\.[cm]?[jt]s)?$/ }, args => {
+        const importer = args.importer.replace(/\\/g, '/');
+        if (!/(?:^|\/)node_modules\/expo-font\/(?:build|src)\//i.test(importer)) return;
+        expoFonts = true;
+        return { path: 'expo-font-server-context', namespace: 'visualmerge-browser' };
+      });
+      builder.onLoad({ filter: /^expo-font-server-context$/, namespace: 'visualmerge-browser' }, () => ({
+        contents: [
+          'export const withServerContext = callback => callback();',
+          'export const getServerResourceDescriptors = () => [];',
+          'export const getLoadedServerFonts = () => [];',
+          'export const isServerFontLoaded = () => false;',
+          'export function addServerFont() { throw new Error("Expo server font registration is unavailable in a browser preview."); }'
+        ].join('\n')
+      }));
       builder.onResolve({ filter: /^(react-native|react-native-web)$/ }, () => {
         native = true;
         return { path: path.join(path.dirname(require.resolve('react-native-web/package.json')), 'dist', 'index.js') };
@@ -86,15 +102,16 @@ export async function bundle(file: string, source: string, config: PreviewConfig
   const result = await build({
     stdin: { contents: body, sourcefile: 'visualmerge-entry.js', resolveDir: folder },
     bundle: true, write: false, outfile: 'preview.js', plugins: [preview], platform: 'browser',
+    define: { __DEV__: 'false', 'process.env': JSON.stringify({ NODE_ENV: 'production', EXPO_OS: 'web' }) },
     resolveExtensions: ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.tsx', '.ts', '.jsx', '.js', '.css', '.json'],
     format: 'iife', target: 'es2022', jsx: 'automatic', minify: true, logLevel: 'silent',
-    loader: Object.fromEntries(['.png', '.jpg', '.jpeg', '.svg', '.webp', '.avif', '.gif', '.ico',
-      '.woff', '.woff2', '.ttf'].map(ext => [ext, 'dataurl']))
+    loader: { '.js': 'jsx', ...Object.fromEntries(['.png', '.jpg', '.jpeg', '.svg', '.webp', '.avif', '.gif', '.ico',
+      '.woff', '.woff2', '.ttf'].map(ext => [ext, 'dataurl'])) }
   });
   return {
     js: result.outputFiles.find(output => output.path.endsWith('.js'))?.text ?? '',
     css: result.outputFiles.find(output => output.path.endsWith('.css'))?.text ?? '',
-    native
+    native, expoFonts
   };
 }
 
